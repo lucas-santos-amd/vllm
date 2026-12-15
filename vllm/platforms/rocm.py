@@ -1282,8 +1282,14 @@ class RocmPlatform(Platform):
 
     @classmethod
     def use_custom_allreduce(cls) -> bool:
-        # We only enable custom allreduce for MI300 series
-        return any(gfx in _GCN_ARCH for gfx in ["gfx94", "gfx95"])
+        # MI300 series: vLLM's or AITER's kernels; gfx1250: AITER's only
+        if any(gfx in _GCN_ARCH for gfx in ["gfx94", "gfx95"]):
+            return True
+        return (
+            on_gfx1250()
+            and envs.VLLM_ROCM_USE_AITER
+            and envs.VLLM_ROCM_USE_AITER_CUSTOM_AR
+        )
 
     @classmethod
     def opaque_attention_op(cls) -> bool:

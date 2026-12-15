@@ -203,22 +203,25 @@ class Glm5NextIndexerWkWeightsLinear(MergedColumnParallelLinear):
     """Fused `wk`/`weights_proj`: returns `k` and the FP32 head gate.
 
     BF16 error in the gate can change near-tie pool rankings on long-context
-    tasks, so it is recomputed in FP32 from a copy built after loading.
+    tasks, so it is recomputed with FP32 accumulation and output. Both operands
+    are BF16, whose products are exact in FP32, so a BF16 GEMM with FP32 output
+    matches an FP32 GEMM of the upcast operands.
     """
 
-    _gate_weight_fp32: torch.Tensor | None = None
+    _gate_weight: torch.Tensor | None = None
 
     def process_weights_after_loading(self) -> None:
-        """Build the FP32 gate weight from the loaded weights; reloads refill it
-        in place."""
+        """Build the transposed gate weight from the loaded weights; reloads
+        refill it in place."""
         head_dim = self.output_sizes[0]
-        gate = self.weight.data[head_dim:, :].t().contiguous().float()
-        refill_derived(self, "_gate_weight_fp32", gate)
+        gate = self.weight.data[head_dim:, :].t().contiguous()
+        refill_derived(self, "_gate_weight", gate)
 
     def forward(self, input_: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         head_dim = self.output_sizes[0]
         kw, _ = super().forward(input_)
-        return kw[:, :head_dim], torch.mm(input_.float(), self._gate_weight_fp32)
+        gate = torch.mm(input_, self._gate_weight, out_dtype=torch.float32)
+        return kw[:, :head_dim], gate
 
 
 class Indexer(nn.Module):

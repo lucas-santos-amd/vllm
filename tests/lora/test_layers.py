@@ -177,8 +177,8 @@ def test_indexer_gate_applies_lora_with_fp32_base(default_vllm_config, dist_init
         )
         base.weight.copy_(torch.randn_like(base.weight) / columns**0.5)
         base.process_weights_after_loading()
-        assert base._gate_weight_fp32 is not None
-        gate_ptr = base._gate_weight_fp32.data_ptr()
+        assert base._gate_weight is not None
+        gate_ptr = base._gate_weight.data_ptr()
         x = torch.randn(tokens, columns, dtype=torch.bfloat16)
 
         layer = from_layer(base, 2, config, ["wk", "weights_proj"])
@@ -194,7 +194,7 @@ def test_indexer_gate_applies_lora_with_fp32_base(default_vllm_config, dist_init
             weight = torch.randn_like(base.weight) / columns**0.5
             base.weight.weight_loader(base.weight, weight)
             layer.process_weights_after_loading()
-            assert base._gate_weight_fp32.data_ptr() == gate_ptr
+            assert base._gate_weight.data_ptr() == gate_ptr
             base_k, base_gate = base(x)
             assert base_gate.dtype == torch.float32
             torch.testing.assert_close(
